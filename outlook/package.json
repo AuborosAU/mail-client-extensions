@@ -6,6 +6,9 @@
     "url": "https://github.com/OfficeDev/Office-Addin-TaskPane-React.git"
   },
   "license": "MIT",
+  "engines": {
+    "node": "16.x"
+  },
   "config": {
     "app-to-debug": "outlook",
     "app-type-to-debug": "desktop",
