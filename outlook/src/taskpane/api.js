@@ -2,6 +2,7 @@ const api = {
     baseURL: localStorage.getItem('baseURL'),
     createLead: '/mail_plugin/lead/create',
     createPartner: '/mail_plugin/partner/create',
+    createSaleOrder: '/mail_plugin/sale_order/create',
     createProject: '/mail_plugin/project/create',
     createTask: '/mail_plugin/task/create',
     createTicket: '/mail_plugin/ticket/create',
@@ -14,6 +15,7 @@ const api = {
     searchPartner: '/mail_plugin/partner/search',
     getTranslations: '/mail_plugin/get_translations',
     searchProject: '/mail_plugin/project/search',
+    searchSaleOrder: '/mail_plugin/sale_order/search',
 
     // Authentication
     loginPage: '/web/login', // Should be the usual Odoo login page.

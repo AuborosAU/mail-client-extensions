@@ -3,6 +3,7 @@ import Partner from '../../../../classes/Partner';
 import AppContext from '../../AppContext';
 import ContactListItem from '../ContactList/ContactListItem/ContactListItem';
 import SectionLeads from '../../SectionLeads/SectionLeads';
+import SectionSales from '../../SectionSales/SectionSales';
 import CompanySection from '../../Company/CompanySection/CompanySection';
 import SectionTickets from '../../SectionTickets/SectionTickets';
 import { ContentType, HttpVerb, sendHttpRequest } from '../../../../utils/httpRequest';
@@ -15,6 +16,7 @@ import Lead from '../../../../classes/Lead';
 import HelpdeskTicket from '../../../../classes/HelpdeskTicket';
 import SectionTasks from '../../SectionTasks/SectionTasks';
 import Task from '../../../../classes/Task';
+import SaleOrder from '../../../../classes/SaleOrder';
 
 type ContactPageProps = {
     partner: Partner;
@@ -65,6 +67,11 @@ class ContactPage extends React.Component<ContactPageProps, ContactPageState> {
                 if (parsed.result.leads) {
                     newPartner.leads = parsed.result.leads.map((lead_json) => Lead.fromJSON(lead_json));
                 }
+                if (parsed.result.sale_orders) {
+                    newPartner.saleOrders = parsed.result.sale_orders.map((order_json) =>
+                        SaleOrder.fromJSON(order_json),
+                    );
+                }
                 if (parsed.result.tasks) {
                     newPartner.tasks = parsed.result.tasks.map((task_json) => Task.fromJSON(task_json));
                 }
@@ -110,6 +117,10 @@ class ContactPage extends React.Component<ContactPageProps, ContactPageState> {
         return this.props.partner.leads !== undefined;
     };
 
+    private isSaleInstalled = (): boolean => {
+        return this.props.partner.saleOrders !== undefined;
+    };
+
     private isProjectInstalled = (): boolean => {
         return this.props.partner.tasks !== undefined;
     };
@@ -143,6 +154,10 @@ class ContactPage extends React.Component<ContactPageProps, ContactPageState> {
             <SectionLeads partner={this.state.partner} canCreatePartner={this.state.canCreatePartner} />
         );
 
+        const salesList = this.isSaleInstalled() && (
+            <SectionSales partner={this.state.partner} canCreatePartner={this.state.canCreatePartner} />
+        );
+
         const tasksList = this.isProjectInstalled() && (
             <SectionTasks
                 partner={this.state.partner}
@@ -167,13 +182,14 @@ class ContactPage extends React.Component<ContactPageProps, ContactPageState> {
                     />
                 </div>
                 {leadsList}
+                {salesList}
                 {tasksList}
                 {ticketsList}
                 <CompanySection
                     partner={this.state.partner}
                     canCreatePartner={this.state.canCreatePartner}
                     onPartnerInfoChanged={this.propagatePartnerInfoChange}
-                    hideCollapseButton={!leadsList && !tasksList && !ticketsList}
+                    hideCollapseButton={!leadsList && !salesList && !tasksList && !ticketsList}
                 />
             </div>
         );

@@ -9,6 +9,8 @@ import { faCheck, faEnvelope } from '@fortawesome/free-solid-svg-icons';
 import { OdooTheme } from '../../../utils/Themes';
 import { _t } from '../../../utils/Translator';
 import PostalMime from 'postal-mime';
+import EnrichmentInfo, { EnrichmentInfoType } from '../../../classes/EnrichmentInfo';
+import { parseRpcResponse } from '../../../utils/apiResponse';
 
 //total attachments size threshold in megabytes
 const SIZE_THRESHOLD_TOTAL = 40;
@@ -154,10 +156,17 @@ class Logger extends React.Component<LoggerProps, LoggerState> {
             );
             logRequest.promise
                 .then((response) => {
-                    const parsed = JSON.parse(response);
-                    if (parsed['error']) {
+                    const outcome = parseRpcResponse(response);
+                    if (!outcome.ok) {
                         this.setState({ logged: 0 });
-                        this.context.showHttpErrorMessage();
+                        if (outcome.source === 'result' && outcome.message) {
+                            // `{'error': message}` returned by the route: show the message of Odoo
+                            this.context.showTopBarMessage(
+                                new EnrichmentInfo(EnrichmentInfoType.OdooCustomError, outcome.message),
+                            );
+                        } else {
+                            this.context.showHttpErrorMessage();
+                        }
                         return;
                     } else {
                         this.setState({ logged: 2 });
