@@ -28,7 +28,9 @@
     "stop": "office-addin-debugging stop manifest.xml",
     "validate": "office-addin-manifest validate manifest.xml",
     "watch": "webpack --mode development --watch",
-    "deploy": "gh-pages -d dist"
+    "deploy": "gh-pages -d dist",
+    "build:deploy": "node deploy/build.js",
+    "validate:deploy": "office-addin-manifest validate dist/manifest.xml"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^1.2.30",
@@ -78,6 +80,7 @@
     "postcss-loader": "3.0.0",
     "prettier": "1.19.1",
     "react-hot-loader": "^4.12.6",
+    "sax": "^1.2.4",
     "source-map-loader": "^0.2.4",
     "style-loader": "^0.23.1",
     "ts-loader": "^6.1.0",

@@ -1,0 +1,13 @@
+{
+    "ADDIN_ID": "c18154f7-202b-4359-b2d4-a66b7119a5dc",
+    "VERSION": "1.0.0.0",
+    "PROVIDER_NAME": "Auboros",
+    "DISPLAY_NAME": "Odoo Sales for Bayside",
+    "DESCRIPTION": "Create Odoo quotations from customer emails and log emails on open quotations and orders, with attachments.",
+    "SUPPORT_URL": "https://www.auboros.com",
+    "GROUP_LABEL": "Odoo Sales",
+    "BUTTON_LABEL": "Open Odoo Sales",
+    "BUTTON_TOOLTIP": "Opens the Odoo pane: create a quotation from this email or log it on an open order.",
+    "MAILBOX_MIN_VERSION": "1.8",
+    "PERMISSIONS": "ReadItem"
+}
