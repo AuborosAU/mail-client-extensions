@@ -125,7 +125,7 @@ client. (This is where it is first checked that the pane loads inside Outlook.)
 
 ### Large attachment test (staging, 20 MB)
 
-The add-in accepts up to 25 MB of attachments in total. Odoo accepts requests up
+The add-in accepts files up to 25 MB each and up to 40 MB of attachments in total. Odoo accepts requests up
 to 128 MiB (`DEFAULT_MAX_CONTENT_LENGTH` in `odoo/odoo/http.py`), but the
 **Odoo.sh upload limit is NOT verified**: this test checks it.
 
@@ -141,10 +141,16 @@ to 128 MiB (`DEFAULT_MAX_CONTENT_LENGTH` in `odoo/odoo/http.py`), but the
 5. If the pane shows an error or hangs, write down the exact message and the time
    (HTTP 413 means a proxy limit; a timeout means a time limit). Do not raise any
    limit before the result is known.
-6. Repeat with **two files of 15 MB**: expected, the quotation is created, the
-   email is logged **without any attachment**, and a warning gives the total size,
-   the 25 MB limit and the file names. (The limit is for the total, not per file.)
-7. Repeat steps 3-4 with **Log email here** on an open quotation.
+6. Repeat with **a 20 MB file and a 10 MB file**: expected, both are in the chatter.
+7. Repeat with **three files of 15 MB** (45 MB): expected, the quotation is created,
+   the email is logged **without any attachment**, and a warning gives the total
+   size, the 40 MB limit and the file names.
+8. Repeat with **one file of 26 MB and a small file**: expected, only the small file
+   is logged and a warning names the big one (25 MB per file).
+9. Embedded images: send an email with a plan pasted in the body (not attached).
+   Expected: the image shows in the chatter of the new quotation and of **Log email
+   here**.
+10. Repeat steps 3-4 with **Log email here** on an open quotation.
 
 ## Troubleshooting
 

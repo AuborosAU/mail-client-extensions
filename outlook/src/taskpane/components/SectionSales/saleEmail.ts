@@ -3,7 +3,7 @@ import { collectEmailForSales } from '../../../utils/emailContent';
 import { ItemReference } from '../../../utils/emailItem';
 import { buildMessageHtml } from '../../../utils/emailMessage';
 import { _t } from '../../../utils/Translator';
-import { ATTACHMENT_TOTAL_SIZE_LIMIT_MB } from './saleConfig';
+import { ATTACHMENT_SINGLE_FILE_LIMIT_MB, ATTACHMENT_TOTAL_SIZE_LIMIT_MB } from './saleConfig';
 import { SALE_TEXTS } from './saleTexts';
 
 const BYTES_PER_MB = 1024 * 1024;
@@ -24,23 +24,13 @@ export type SalesEmail = {
  * Translated texts of the attachments that were not collected.
  */
 export function describeAttachmentProblems(collected: CollectedAttachments): string[] {
-    const warnings = collected.issues.map((issue) => {
-        switch (issue.reason) {
-            case 'item':
-                return _t(SALE_TEXTS.warnItem, { name: issue.name });
-            case 'cloud':
-                return _t(SALE_TEXTS.warnCloud, { name: issue.name });
-            case 'unsupported_format':
-                return _t(SALE_TEXTS.warnUnsupportedFormat, { name: issue.name });
-            case 'read_failed':
-                return _t(SALE_TEXTS.warnReadFailed, {
-                    name: issue.name,
-                    detail: issue.detail ? ` (${issue.detail})` : '',
-                });
-            default:
-                return _t(SALE_TEXTS.warnUnsupportedType, { name: issue.name });
-        }
-    });
+    const warnings = collected.issues.map((issue) =>
+        _t(SALE_TEXTS.warnFileTooBig, {
+            name: issue.name,
+            size: (issue.sizeBytes / BYTES_PER_MB).toFixed(1),
+            limit: ATTACHMENT_SINGLE_FILE_LIMIT_MB,
+        }),
+    );
     if (collected.sizeExceeded) {
         warnings.push(
             _t(SALE_TEXTS.warnSizeExceeded, {
@@ -60,7 +50,10 @@ export function describeAttachmentProblems(collected: CollectedAttachments): str
  * @throws if the body of the email cannot be read
  */
 export async function prepareSalesEmail(): Promise<SalesEmail> {
-    const email = await collectEmailForSales(ATTACHMENT_TOTAL_SIZE_LIMIT_MB);
+    const email = await collectEmailForSales({
+        singleFileLimitMb: ATTACHMENT_SINGLE_FILE_LIMIT_MB,
+        totalLimitMb: ATTACHMENT_TOTAL_SIZE_LIMIT_MB,
+    });
     const sender = email.sender.name ? `${email.sender.name} <${email.sender.email}>` : email.sender.email;
     return {
         reference: email.reference,

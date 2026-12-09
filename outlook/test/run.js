@@ -62,72 +62,80 @@ test('dialog: another host or another path than the login page is refused', () =
     assert.strictEqual(resolve(q('https://erp.example.com/web/login/../x'), 'https://erp.example.com'), null);
 });
 
-// ------------------------------------------------- email item changed mid-read
-function fakeOffice() {
-    const callbacks = { body: null, attachments: {} };
-    const makeItem = (id, tag) => ({
+// ------------------------------------------------------ the email as MIME
+// postal-mime is written for the browser
+global.self = global;
+global.Blob = require('buffer').Blob;
+const MB = 1024 * 1024;
+const LIMITS = { singleFileLimitMb: 25, totalLimitMb: 40 };
+const PNG_B64 = 'iVBORw0KGgo=';
+
+function mime(htmlBody, parts) {
+    const lines = ['From: A <a@x.test>', 'Subject: s', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary=B', '',
+        '--B', 'Content-Type: text/html; charset=utf-8', '', htmlBody];
+    for (const part of parts || []) {
+        lines.push('--B', `Content-Type: ${part.type}; name="${part.name}"`,
+            `Content-Disposition: ${part.disposition || 'attachment'}; filename="${part.name}"`,
+            'Content-Transfer-Encoding: base64');
+        if (part.cid) lines.push(`Content-ID: ${part.cid}`);
+        lines.push('', part.b64 || 'QUJD');
+    }
+    lines.push('--B--', '');
+    return Buffer.from(lines.join('\r\n')).toString('base64');
+}
+
+function fakeOffice(emlA, emlB) {
+    const callbacks = { eml: null };
+    const makeItem = (id, tag, eml) => ({
         itemId: id, subject: 'subject ' + tag, from: { displayName: tag, emailAddress: tag + '@x.test' },
-        attachments: [{ id: 'att-' + tag, name: tag + '.pdf', size: 10, attachmentType: 'file', isInline: false }],
-        body: { getAsync: (_type, cb) => { callbacks.body = cb; } },
-        getAttachmentContentAsync: (aid, cb) => { callbacks.attachments[aid] = cb; },
+        getAsFileAsync: (cb) => { callbacks.eml = () => cb({ status: 'ok', value: eml }); },
     });
-    const A = makeItem('A', 'a');
-    const B = makeItem('B', 'b');
+    const A = makeItem('A', 'a', emlA || mime('<p>A</p>'));
+    const B = makeItem('B', 'b', emlB || mime('<p>B</p>'));
     global.Office = {
         CoercionType: { Html: 'html' }, AsyncResultStatus: { Failed: 'failed', Succeeded: 'ok' },
         context: { mailbox: { item: A } },
     };
     return { A, B, callbacks, select: (item) => { global.Office.context.mailbox.item = item; } };
 }
-const tick = () => new Promise((resolve) => setImmediate(resolve));
-const bodyOk = (value) => ({ status: 'ok', value });
-const attOk = () => ({ status: 'ok', value: { content: 'QUJD', format: 'base64' } });
+const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-test('item: normal read returns the body and attachments of the one item', async () => {
-    const office = fakeOffice();
+test('item: normal read returns the body, subject, sender and attachments of the one item', async () => {
+    const office = fakeOffice(mime('<p>A</p>', [{ type: 'application/pdf', name: 'a.pdf' }]));
     const { collectEmailForSales } = load('utils/emailContent');
-    const promise = collectEmailForSales(20);
-    office.callbacks.body(bodyOk('<p>A</p>'));
-    await tick();
-    office.callbacks.attachments['att-a'](attOk());
+    const promise = collectEmailForSales(LIMITS);
+    office.callbacks.eml();
     const email = await promise;
-    assert.strictEqual(email.bodyHtml, '<p>A</p>');
+    assert.ok(email.bodyHtml.includes('<p>A</p>'));
     assert.strictEqual(email.subject, 'subject a');
     assert.strictEqual(email.sender.email, 'a@x.test');
     assert.deepStrictEqual(email.collected.attachments.map((a) => a[0]), ['a.pdf']);
 });
-test('item: switching to B while the body is read yields no payload', async () => {
+test('item: switching to B while the message is read yields no payload', async () => {
     const office = fakeOffice();
     const { collectEmailForSales } = load('utils/emailContent');
     const { isItemChangedError } = load('utils/emailItem');
-    const promise = collectEmailForSales(20);
+    const promise = collectEmailForSales(LIMITS);
     office.select(office.B);
-    office.callbacks.body(bodyOk('<p>A</p>'));
+    office.callbacks.eml();
     await assert.rejects(promise, isItemChangedError);
-    assert.strictEqual(office.callbacks.attachments['att-b'], undefined, 'no attachment of B was ever read');
-    assert.strictEqual(office.callbacks.attachments['att-a'], undefined, 'no attachment was read after the change');
 });
-test('item: switching to B while an attachment is read yields no payload', async () => {
+test('item: switching to B while the message is parsed yields no payload', async () => {
     const office = fakeOffice();
     const { collectEmailForSales } = load('utils/emailContent');
     const { isItemChangedError } = load('utils/emailItem');
-    const promise = collectEmailForSales(20);
-    office.callbacks.body(bodyOk('<p>A</p>'));
-    await tick();
-    office.select(office.B);
-    office.callbacks.attachments['att-a'](attOk());
+    const promise = collectEmailForSales(LIMITS);
+    office.callbacks.eml();
+    office.select(office.B); // the answer is in, parsing is still running
     await assert.rejects(promise, isItemChangedError);
 });
-test('item: subject, sender and attachments always come from the captured item', async () => {
+test('item: the subject and sender are captured before the first await', async () => {
     const office = fakeOffice();
     const { collectEmailForSales } = load('utils/emailContent');
-    const promise = collectEmailForSales(20);
-    office.select(office.B); // changes before the body answer; nothing of B may leak
-    office.callbacks.body(bodyOk('<p>A</p>'));
-    await promise.then(
-        (email) => assert.fail('payload built: ' + email.subject + ' / ' + email.sender.email),
-        () => {},
-    );
+    const promise = collectEmailForSales(LIMITS);
+    office.select(office.B);
+    office.callbacks.eml();
+    await promise.then((email) => assert.fail('payload built: ' + email.subject), () => {});
 });
 test('item: isStillSelected is false after the selection moves, true before', () => {
     const office = fakeOffice();
@@ -138,6 +146,75 @@ test('item: isStillSelected is false after the selection moves, true before', ()
     assert.strictEqual(isStillSelected(reference), false);
     office.select(null);
     assert.strictEqual(isStillSelected(reference), false);
+});
+
+// ------------------------------------------------------------ inline images
+async function collect(emlBase64) {
+    const office = fakeOffice(emlBase64);
+    const { collectEmailForSales } = load('utils/emailContent');
+    const promise = collectEmailForSales(LIMITS);
+    office.callbacks.eml();
+    return promise;
+}
+const QUOTED = '<div id="appendonsend"></div><blockquote>earlier reply</blockquote>';
+
+test('inline: a cid that differs from the file name is resolved to a data URL, the quoted body stays', async () => {
+    const email = await collect(mime('<p>see</p><img src="cid:plan-123" width="10">' + QUOTED,
+        [{ type: 'image/png', name: 'floor-plan.png', disposition: 'inline', cid: '<plan-123>', b64: PNG_B64 }]));
+    assert.ok(email.bodyHtml.includes(`<img src="data:image/png;base64,${PNG_B64}" width="10">`), email.bodyHtml);
+    assert.ok(!/cid:/i.test(email.bodyHtml));
+    assert.ok(email.bodyHtml.includes(QUOTED), 'quoted replies are kept');
+    assert.deepStrictEqual(email.collected.attachments, [], 'embedded once, not attached twice');
+});
+test('inline: case, angle brackets, quotes and percent-encoding of the id do not matter', async () => {
+    const email = await collect(mime("<img src='CID:Plan%2D1'><img src=\"cid:PLAN-1\">",
+        [{ type: 'image/png', name: 'x.png', disposition: 'inline', cid: '<plan-1>', b64: PNG_B64 }]));
+    assert.strictEqual((email.bodyHtml.match(/data:image\/png;base64/g) || []).length, 2, email.bodyHtml);
+});
+test('inline: an inline image the body does not use, and a pdf, stay attachments; an unknown cid is left alone', async () => {
+    const email = await collect(mime('<img src="cid:other">', [
+        { type: 'image/png', name: 'unused.png', disposition: 'inline', cid: '<unused>', b64: PNG_B64 },
+        { type: 'application/pdf', name: 'spec.pdf', cid: '<spec>' },
+    ]));
+    assert.ok(email.bodyHtml.includes('src="cid:other"'));
+    assert.deepStrictEqual(email.collected.attachments.map((a) => a[0]).sort(), ['spec.pdf', 'unused.png']);
+});
+test('inline: a svg is never embedded', async () => {
+    const email = await collect(mime('<img src="cid:s">', [{ type: 'image/svg+xml', name: 's.svg', disposition: 'inline', cid: '<s>' }]));
+    assert.ok(email.bodyHtml.includes('cid:s'));
+    assert.deepStrictEqual(email.collected.attachments.map((a) => a[0]), ['s.svg']);
+});
+
+// -------------------------------------------------------------- size limits
+const part = (name, megabytes) => ({ filename: name, mimeType: 'application/pdf', disposition: 'attachment', content: new ArrayBuffer(megabytes * MB) });
+const prepare = (parts) => load('utils/attachments').prepareEmailContent({ html: '<p>x</p>', attachments: parts }, LIMITS);
+
+test('size: a 20 MB plan and a 10 MB specification are both sent (total 30 MB, under 40)', () => {
+    const { collected } = prepare([part('plan.pdf', 20), part('spec.pdf', 10)]);
+    assert.deepStrictEqual(collected.attachments.map((a) => a[0]), ['plan.pdf', 'spec.pdf']);
+    assert.deepStrictEqual(collected.issues, []);
+    assert.strictEqual(collected.sizeExceeded, null);
+});
+test('size: one file above 25 MB is skipped and named, the others are sent', () => {
+    const { collected } = prepare([part('huge.pdf', 26), part('small.pdf', 1)]);
+    assert.deepStrictEqual(collected.attachments.map((a) => a[0]), ['small.pdf']);
+    assert.deepStrictEqual(collected.issues.map((i) => [i.name, i.reason]), [['huge.pdf', 'too_big']]);
+    assert.strictEqual(collected.sizeExceeded, null);
+});
+test('size: exactly 25 MB in one file and exactly 40 MB in total are accepted', () => {
+    assert.strictEqual(prepare([part('a.pdf', 25)]).collected.attachments.length, 1);
+    assert.strictEqual(prepare([part('a.pdf', 20), part('b.pdf', 20)]).collected.attachments.length, 2);
+});
+test('size: a total above 40 MB sends no file and says so', () => {
+    const { collected } = prepare([part('a.pdf', 15), part('b.pdf', 15), part('c.pdf', 15)]);
+    assert.deepStrictEqual(collected.attachments, []);
+    assert.ok(collected.sizeExceeded && collected.sizeExceeded.totalBytes === 45 * MB);
+    assert.deepStrictEqual(collected.sizeExceeded.names, ['a.pdf', 'b.pdf', 'c.pdf']);
+});
+test('size: a skipped oversized file does not count in the total', () => {
+    const { collected } = prepare([part('huge.pdf', 30), part('a.pdf', 20), part('b.pdf', 20)]);
+    assert.deepStrictEqual(collected.attachments.map((a) => a[0]), ['a.pdf', 'b.pdf']);
+    assert.strictEqual(collected.issues.length, 1);
 });
 
 (async () => {

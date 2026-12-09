@@ -90,10 +90,11 @@ The base path is not hard-coded. What carries it:
 - Result-level errors (`{'error': msg}`) are shown to the user instead of being
   treated as success (`utils/apiResponse.ts`); JSON-RPC errors are kept.
 - Email helpers (`emailMessage.ts`, `emailContent.ts`, `attachments.ts`):
-  full body and attachments through Office.js (item/cloud attachments are skipped
-  with a warning). Sales: 25 MB **total** (`saleConfig.ts`); above it no attachment is
-  sent and the user is warned. Leads/Tasks `Logger.tsx`: 25 MB per file, 40 MB total
-  (was 10 MB per file).
+  the Sales flow reads the message once as MIME (`getAsFileAsync` + postal-mime),
+  keeps the full body and resolves `<img src="cid:...">` to data URLs through the
+  Content-ID (not the file name). Limits (`saleConfig.ts`): 25 MB per file (a bigger
+  file is skipped, the others are sent) and 40 MB in total (above it no attachment is
+  sent); the user is warned. Same as Leads/Tasks `Logger.tsx` (was 10 MB per file).
 - Node 16 pinned, `package-lock.json` regenerated.
 - Deployable build: manifest template + config, two environments, permission
   **ReadItem** (upstream: ReadWriteItem; no write API is used), Mailbox requirement
