@@ -1,14 +1,21 @@
 #!/usr/bin/env node
 /**
- * Builds the add-in for a hosting base URL and renders the manifest.
+ * Builds the add-in once and renders one manifest per environment.
  *
- *   npm run build:deploy -- https://addin.example.com
- *   BASE_URL=https://addin.example.com npm run build:deploy
- *   npm run build:deploy -- https://addin.example.com --manifest-only
+ *   npm run build:deploy -- --staging-origin https://s.example.com --production-origin https://p.example.com
+ *   npm run build:deploy -- ... --manifest-only
  *
- * Output: dist/ (static site) with dist/manifest.xml ready to deploy.
- * Values of the manifest come from deploy/addin.config.json (single source);
- * the template is manifest.template.xml. Nothing is uploaded.
+ * Origins can also come from deploy/addin.config.json ("origin") or from the
+ * STAGING_ORIGIN / PRODUCTION_ORIGIN environment variables.
+ *
+ * Output (nothing is uploaded):
+ *   dist/                         static site, the same files for every environment
+ *   dist/manifest.staging.xml     manifest for the staging server
+ *   dist/manifest.production.xml  manifest for the production server
+ *
+ * The bundle reads its own URL at runtime (see src/taskpane/api.js), so the
+ * same files work on both servers and the same commit can move from the
+ * staging branch to production.
  */
 const fs = require('fs');
 const path = require('path');
@@ -20,6 +27,8 @@ const CONFIG_PATH = path.join(__dirname, 'addin.config.json');
 const TEMPLATE_PATH = path.join(ROOT, 'manifest.template.xml');
 const DIST_DIR = path.join(ROOT, 'dist');
 const PLACEHOLDER = /\{\{([A-Z_]+)\}\}/g;
+// What a manifest must not claim: mobile clients are not supported
+const FORBIDDEN_IN_MANIFEST = ['MobileFormFactor', 'PhoneSettings', 'TabletSettings', 'localhost'];
 
 function fail(message) {
     console.error('ERROR: ' + message);
@@ -27,27 +36,40 @@ function fail(message) {
 }
 
 function parseArguments(argv) {
+    const options = { manifestOnly: false, origins: {} };
     const args = argv.slice(2);
-    const manifestOnly = args.includes('--manifest-only');
-    const baseUrl = args.find((arg) => !arg.startsWith('--')) || process.env.BASE_URL;
-    return { manifestOnly, baseUrl };
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (arg === '--manifest-only') options.manifestOnly = true;
+        else if (arg === '--staging-origin') options.origins.staging = args[++i];
+        else if (arg === '--production-origin') options.origins.production = args[++i];
+        else fail(`unknown argument "${arg}"`);
+    }
+    return options;
 }
 
-/** Office requires HTTPS; the client builds URLs as 'https://' + host, so only an origin is valid. */
-function parseBaseUrl(value) {
-    if (!value) fail('missing base URL. Usage: npm run build:deploy -- https://addin.example.com');
+/** Office requires HTTPS; the origin is the scheme and host only. */
+function parseOrigin(name, value) {
+    if (!value) {
+        fail(`no origin for ${name}: use --${name}-origin, ${name.toUpperCase()}_ORIGIN or "origin" in the config`);
+    }
     let url;
     try {
         url = new URL(value);
     } catch (error) {
-        fail(`invalid base URL "${value}"`);
+        fail(`invalid origin for ${name}: "${value}"`);
     }
-    if (url.protocol !== 'https:') fail('the base URL must use https');
+    if (url.protocol !== 'https:') fail(`the ${name} origin must use https`);
     if (url.pathname !== '/' || url.search || url.hash) {
-        fail('the base URL must be a bare origin (no path, query or fragment), e.g. https://addin.example.com');
+        fail(`the ${name} origin must be scheme and host only, e.g. https://example.odoo.com (the paths are in the config)`);
     }
     if (url.hostname === 'localhost') fail('use the dev server (npm run dev-server) for localhost');
-    return { origin: url.origin, host: url.host };
+    return url.origin;
+}
+
+function parsePath(name, value) {
+    if (!/^\/[A-Za-z0-9._\/-]*[A-Za-z0-9._-]$/.test(value || '')) fail(`invalid path "${name}": "${value}"`);
+    return value;
 }
 
 function escapeXmlAttribute(value) {
@@ -71,36 +93,62 @@ function renderManifest(values) {
     return rendered;
 }
 
-function assertValidManifest(xml) {
+function assertValidManifest(name, xml) {
     const leftovers = xml.match(PLACEHOLDER);
-    if (leftovers) fail('leftover placeholders: ' + leftovers.join(', '));
-    if (/localhost/.test(xml)) fail('the manifest still references localhost');
+    if (leftovers) fail(`${name}: leftover placeholders: ${leftovers.join(', ')}`);
+    for (const forbidden of FORBIDDEN_IN_MANIFEST) {
+        if (xml.includes(forbidden)) fail(`${name}: the manifest must not contain "${forbidden}"`);
+    }
     const parser = sax.parser(true);
-    parser.onerror = (error) => fail('the manifest is not valid XML: ' + error.message);
+    parser.onerror = (error) => fail(`${name}: the manifest is not valid XML: ${error.message}`);
     parser.write(xml).close();
 }
 
-function runWebpack(host) {
+function runWebpack(staticPath) {
     const bin = path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'webpack.cmd' : 'webpack');
     const result = spawnSync(
         bin,
-        ['-p', '--mode', 'production', '--https', 'false', `--env.DOMAIN=${host}`],
+        ['-p', '--mode', 'production', '--https', 'false', `--env.STATIC_PATH=${staticPath}`],
         { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' }
     );
     if (result.status !== 0) fail('webpack build failed');
 }
 
 function main() {
-    const { manifestOnly, baseUrl } = parseArguments(process.argv);
-    const { origin, host } = parseBaseUrl(baseUrl);
+    const options = parseArguments(process.argv);
     const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-    const manifest = renderManifest({ ...config, BASE_URL: origin });
-    assertValidManifest(manifest);
-    if (!manifestOnly) runWebpack(host);
+    const entryPath = parsePath('paths.entry', config.paths.entry);
+    const staticPath = parsePath('paths.static', config.paths.static);
+
+    const manifests = {};
+    for (const [name, environment] of Object.entries(config.environments)) {
+        const origin = parseOrigin(
+            name,
+            options.origins[name] || process.env[`${name.toUpperCase()}_ORIGIN`] || environment.origin
+        );
+        const { origin: _unused, ...environmentValues } = environment;
+        const manifest = renderManifest({
+            ...config.addin,
+            ...environmentValues,
+            ORIGIN: origin,
+            ENTRY_URL: origin + entryPath,
+            STATIC_URL: origin + staticPath,
+        });
+        assertValidManifest(name, manifest);
+        manifests[name] = { manifest, origin, id: environmentValues.ADDIN_ID };
+    }
+    const ids = Object.values(manifests).map((entry) => entry.id);
+    if (new Set(ids).size !== ids.length) console.warn('NOTE: the environments share the same add-in Id');
+
+    if (!options.manifestOnly) runWebpack(staticPath);
     if (!fs.existsSync(DIST_DIR)) fs.mkdirSync(DIST_DIR);
-    // overwrite the dev manifest copied by webpack
-    fs.writeFileSync(path.join(DIST_DIR, 'manifest.xml'), manifest, 'utf8');
-    console.log(`\nBuilt for ${origin}\n  dist/manifest.xml  id=${config.ADDIN_ID} version=${config.VERSION}`);
+    // the dev manifest copied by webpack is not for deployment
+    fs.rmSync(path.join(DIST_DIR, 'manifest.xml'), { force: true });
+    console.log('');
+    for (const [name, { manifest, origin, id }] of Object.entries(manifests)) {
+        fs.writeFileSync(path.join(DIST_DIR, `manifest.${name}.xml`), manifest, 'utf8');
+        console.log(`dist/manifest.${name}.xml  ${origin}  id=${id}  version=${config.addin.VERSION}`);
+    }
 }
 
 main();

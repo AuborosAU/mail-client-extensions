@@ -6,11 +6,11 @@
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="{{DISPLAY_NAME}}"/>
   <Description DefaultValue="{{DESCRIPTION}}"/>
-  <IconUrl DefaultValue="{{BASE_URL}}/assets/odoo-64.png"/>
-  <HighResolutionIconUrl DefaultValue="{{BASE_URL}}/assets/odoo-128.png"/>
+  <IconUrl DefaultValue="{{STATIC_URL}}/assets/odoo-64.png"/>
+  <HighResolutionIconUrl DefaultValue="{{STATIC_URL}}/assets/odoo-128.png"/>
   <SupportUrl DefaultValue="{{SUPPORT_URL}}"/>
   <AppDomains>
-    <AppDomain>{{BASE_URL}}</AppDomain>
+    <AppDomain>{{ORIGIN}}</AppDomain>
   </AppDomains>
   <Hosts>
     <Host Name="Mailbox"/>
@@ -23,7 +23,7 @@
   <FormSettings>
     <Form xsi:type="ItemRead">
       <DesktopSettings>
-        <SourceLocation DefaultValue="{{BASE_URL}}/taskpane.html"/>
+        <SourceLocation DefaultValue="{{ENTRY_URL}}/taskpane.html"/>
         <RequestedHeight>250</RequestedHeight>
       </DesktopSettings>
     </Form>
@@ -71,14 +71,14 @@
     </Hosts>
     <Resources>
       <bt:Images>
-        <bt:Image id="Icon.16x16" DefaultValue="{{BASE_URL}}/assets/odoo-16.png"/>
-        <bt:Image id="Icon.32x32" DefaultValue="{{BASE_URL}}/assets/odoo-32.png"/>
-        <bt:Image id="Icon.64x64" DefaultValue="{{BASE_URL}}/assets/odoo-64.png"/>
-        <bt:Image id="Icon.80x80" DefaultValue="{{BASE_URL}}/assets/odoo-80.png"/>
-        <bt:Image id="Icon.128x128" DefaultValue="{{BASE_URL}}/assets/odoo-128.png"/>
+        <bt:Image id="Icon.16x16" DefaultValue="{{STATIC_URL}}/assets/odoo-16.png"/>
+        <bt:Image id="Icon.32x32" DefaultValue="{{STATIC_URL}}/assets/odoo-32.png"/>
+        <bt:Image id="Icon.64x64" DefaultValue="{{STATIC_URL}}/assets/odoo-64.png"/>
+        <bt:Image id="Icon.80x80" DefaultValue="{{STATIC_URL}}/assets/odoo-80.png"/>
+        <bt:Image id="Icon.128x128" DefaultValue="{{STATIC_URL}}/assets/odoo-128.png"/>
       </bt:Images>
       <bt:Urls>
-        <bt:Url id="Taskpane.Url" DefaultValue="{{BASE_URL}}/taskpane.html"/>
+        <bt:Url id="Taskpane.Url" DefaultValue="{{ENTRY_URL}}/taskpane.html"/>
       </bt:Urls>
       <bt:ShortStrings>
         <bt:String id="GroupLabel" DefaultValue="{{GROUP_LABEL}}"/>
@@ -127,14 +127,14 @@
       </Hosts>
       <Resources>
         <bt:Images>
-          <bt:Image id="Icon.16x16" DefaultValue="{{BASE_URL}}/assets/odoo-16.png"/>
-          <bt:Image id="Icon.32x32" DefaultValue="{{BASE_URL}}/assets/odoo-32.png"/>
-          <bt:Image id="Icon.64x64" DefaultValue="{{BASE_URL}}/assets/odoo-64.png"/>
-          <bt:Image id="Icon.80x80" DefaultValue="{{BASE_URL}}/assets/odoo-80.png"/>
-          <bt:Image id="Icon.128x128" DefaultValue="{{BASE_URL}}/assets/odoo-128.png"/>
+          <bt:Image id="Icon.16x16" DefaultValue="{{STATIC_URL}}/assets/odoo-16.png"/>
+          <bt:Image id="Icon.32x32" DefaultValue="{{STATIC_URL}}/assets/odoo-32.png"/>
+          <bt:Image id="Icon.64x64" DefaultValue="{{STATIC_URL}}/assets/odoo-64.png"/>
+          <bt:Image id="Icon.80x80" DefaultValue="{{STATIC_URL}}/assets/odoo-80.png"/>
+          <bt:Image id="Icon.128x128" DefaultValue="{{STATIC_URL}}/assets/odoo-128.png"/>
         </bt:Images>
         <bt:Urls>
-          <bt:Url id="Taskpane.Url" DefaultValue="{{BASE_URL}}/taskpane.html"/>
+          <bt:Url id="Taskpane.Url" DefaultValue="{{ENTRY_URL}}/taskpane.html"/>
         </bt:Urls>
         <bt:ShortStrings>
           <bt:String id="GroupLabel" DefaultValue="{{GROUP_LABEL}}"/>

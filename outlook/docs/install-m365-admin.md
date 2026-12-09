@@ -1,94 +1,184 @@
 # Installing the add-in (Microsoft 365 administrator guide)
 
-Add-in: **Odoo Sales for Bayside** (id `c18154f7-202b-4359-b2d4-a66b7119a5dc`).
-You receive a `manifest.xml` (a file or a URL on the hosting domain). The
-add-in files are hosted by Auboros; only the manifest is deployed in Microsoft 365.
+Add-in: **Odoo Sales for Bayside**. Administrator: Dane Bannah (Integrate IT).
+Hosting: the files are served by Bayside's own Odoo (see `hosting-odoo-sh.md`);
+Microsoft 365 only holds the manifest.
 
-**What it needs**: Outlook with Mailbox requirement set 1.8 (current Outlook on
-the web, new Outlook for Windows, Outlook on Mac, Microsoft 365 desktop builds
-of the last years). Permission requested: **Read item** (the add-in reads the
-open email and its attachments; it cannot change or send mail). It calls only
-the customer's own Odoo server, which the user enters at the first login.
+You receive two manifest **files** (they are not published at a URL):
 
-## Replace or coexist with the standard Odoo add-in?
-
-The add-in has its **own id**, so it is a different add-in from the standard
-"Odoo for Outlook" and does not overwrite it.
-
-| | Standard add-in left deployed | Standard add-in removed for those users |
+| File | Add-in | Use |
 |---|---|---|
-| User sees | Two buttons in the ribbon (group "Odoo for Outlook" and group "Odoo Sales"), two panes, two separate logins | One button, "Open Odoo Sales" |
-| Sales section | Only in the new pane | Yes |
-| Contact, CRM and task sections | In both | In the new pane (shown when the matching Odoo modules are installed) |
-| Risk | Users log the same email twice from two panes | None |
+| `manifest.staging.xml` | "Odoo Sales for Bayside (staging)", Id `d8aa1ad7-...` | tests against the staging Odoo |
+| `manifest.production.xml` | "Odoo Sales for Bayside", Id `c18154f7-...` | production |
 
-Recommendation: **replace** for the customer-service users (remove the standard
-add-in from the same users once the new one works), to avoid two panes. This is
-a decision for Bayside; both options work technically.
+**What it needs**: Outlook with Mailbox requirement set **1.14**. Permission:
+**Read item** (reads the open email and its attachments; cannot change or send
+mail). The add-in calls only the Bayside Odoo server (the user enters its URL at
+the first login).
 
-## A. Central deployment (production)
+## Who can use it
 
-1. Open the **Microsoft 365 admin center** (admin.microsoft.com) as a Global
-   Administrator (or an Exchange/Application administrator).
-2. **Settings > Integrated apps > Upload custom apps**.
-3. App type: **Office Add-in**. Choose **Provide link to manifest file**
-   (the manifest URL) or **Upload manifest file (.xml) from device**. Select
-   **Validate**.
-4. **Choose who has access**: *Specific users/groups* (recommended: a group of the
-   customer-service team for the pilot) or *Everyone*.
-5. Review the permissions (Read item) and accept, then **Deploy**.
-6. Wait. The add-in can take **up to 24 hours** to appear. Users restart
-   Outlook; in Outlook on the web, reload. The button appears when a **message
-   is open** (reading pane or own window), under the ribbon "Odoo Sales".
+| Client | Supported |
+|---|---|
+| Outlook on the web | **Yes: the main client of the 11 staff (Business Basic)** |
+| New Outlook (Windows) | Yes (test) |
+| Classic Outlook on Microsoft 365 (desktop) | Yes (test) |
+| Outlook mobile | **No.** The manifest declares no mobile form factor; the add-in does not appear there |
 
-Pinning (optional): the user opens the cog > *View all Outlook settings* >
-*Mail* > *Customize actions* > *Message surface* and ticks "Open Odoo Sales".
+The 11 staff are on Microsoft 365 **Business Basic**: Outlook on the web and
+mobile only, no desktop apps. They use the add-in in the web. They cannot create a
+quotation from an email on the phone. The desktop clients are tested on a mailbox
+that has a desktop licence.
 
-First use: the user opens an email, opens the pane, enters the Odoo URL
-(e.g. `https://bayside.odoo.com`) and logs in; the add-in saves the key.
+## Standard Odoo add-in: not replaced, remove it per user
 
-## B. Sideloading for testing (one user, no admin deployment)
+The add-in has its own Id, so it **coexists** with the standard "Odoo for
+Outlook". The standard one was **not** deployed centrally: each user added it
+themselves, so you cannot remove it from the admin center. **Each user must
+remove it themselves** (below).
 
-**Outlook on the web**
-1. Open any email > **...** (More actions) > **Get Add-ins** (or open
-   `https://aka.ms/olksideload`).
-2. **My add-ins** > **Custom add-ins** > **Add a custom add-in** >
-   **Add from URL** (manifest URL) or **Add from file**.
-3. Accept the warning. Reopen an email.
+Until a user does, they see **two buttons** in the ribbon ("Odoo for Outlook"
+and "Odoo Sales") and two panes, each with its own login. Risk: the same email
+is logged twice, once from each pane, and the standard pane has no quotation
+section, so staff may use the wrong one. Ask each user to remove the standard
+add-in right after the new one works for them.
 
-**Outlook desktop (Windows)**
-1. Open the Home ribbon > **Get Add-ins** (or `https://aka.ms/olksideload`
-   in the browser with the same account; sideloaded add-ins roam to desktop).
-2. **My add-ins** > **Custom add-ins** > **Add a custom add-in** > **Add from file**
-   and select `manifest.xml`.
-3. Restart Outlook.
+Remove the standard add-in (each user), Outlook on the web: open an email, **...**
+(More actions) > **Get Add-ins** > **My add-ins** > find **Odoo for Outlook** >
+**...** > **Remove**. Desktop: same page (Home > **Get Add-ins** > **My add-ins**).
+Check that the "Odoo for Outlook" group is gone from the ribbon.
 
-Sideloading may be blocked by tenant policy ("custom add-ins" under user
-settings in the Exchange admin center); in that case use method A.
+## A. Central deployment (Integrated apps)
+
+Do it in two stages.
+
+**Stage 1: staging, one test mailbox**
+1. Microsoft 365 admin center > **Settings** > **Integrated apps** >
+   **Upload custom apps**.
+2. App type **Office Add-in**; **Upload manifest file (.xml) from device**:
+   `manifest.staging.xml`; **Validate**.
+3. **Choose who has access**: *Specific users/groups*: **only the test mailbox**.
+4. Review permissions (Read item), **Deploy**. It can take up to 24 hours to appear.
+5. Run the tests below.
+
+**Stage 2: production, one test mailbox, then everyone**
+1. Same steps with `manifest.production.xml`, assigned first to the **same ONE
+   test mailbox**. Run a short check (open pane, log in, create one quotation).
+2. When it is fine, change the assignment to **everyone** (or the sales staff
+   group). Update the assignment at *Integrated apps* > the add-in > **Edit users**.
+3. Remove the staging add-in from the test mailbox when staging tests are over
+   (section D).
+
+First use by a user: open an email, open the pane (ribbon button "Open Odoo
+Sales"), enter the Odoo URL (e.g. `https://<production-host>`), log in, allow
+access. The add-in stores an API key for that user in the browser.
+
+## B. Sideloading for tests (one user, no admin deployment)
+
+**Outlook on the web**: open an email > **...** > **Get Add-ins** >
+**My add-ins** > **Custom add-ins** > **Add a custom add-in** > **Add from file**
+> choose the manifest.
+
+**Outlook desktop (new Outlook or classic)**: Home > **Get Add-ins** > **My
+add-ins** > **Custom add-ins** > **Add a custom add-in** > **Add from file**.
+Restart Outlook.
+
+Tenant policy can block custom add-ins; then use method A.
 
 ## C. Update
 
-- **Only hosted files changed** (JS, CSS, HTML): nothing to do for the admin;
-  users get it after reopening the pane (and a refresh in the browser).
-- **Manifest changed** (new `Version`): *Integrated apps*, select the add-in,
-  **Update add-in**, upload the new manifest. Propagation can take up to 24 hours.
-  Sideloaded copies: remove and add again.
+- **Release of the add-in (scripts, pages, images)**: nothing to do. The pages are
+  served without cache and the scripts have new names. Users get it when they
+  reopen the pane (reload in the web).
+- **Manifest changed** (new `VERSION` in `deploy/addin.config.json`): *Integrated
+  apps* > the add-in > **Update add-in** > upload the new manifest file. Up to
+  24 hours. Sideloaded copies: remove and add again.
 
 ## D. Remove
 
-- Central: *Integrated apps*, select the add-in, **Remove**. It disappears for
-  users within a few hours.
-- Sideloaded: **Get Add-ins > My add-ins > Custom add-ins**, **...** next to the
-  add-in > **Remove**.
-- Removing the add-in does not delete anything in Odoo: quotations and logged
-  emails stay. Each user's Odoo API key stays valid; revoke it in Odoo
-  (*Preferences > Account Security > API Keys*) if needed.
+- Central: *Integrated apps* > the add-in > **Remove**.
+- Sideloaded: **Get Add-ins** > **My add-ins** > **Custom add-ins** > **...** >
+  **Remove**.
+- Nothing is deleted in Odoo (quotations and logged emails stay). Revoke the
+  user's API key in Odoo (*Preferences > Account Security > API Keys*) if needed.
+
+## E. Tests (staging first)
+
+Run in this order, on the test mailbox, in **Outlook on the web**, then **new
+Outlook**, then **classic Outlook on Microsoft 365**. Record the result per
+client. (This is where it is first checked that the pane loads inside Outlook.)
+
+1. Open an email, click **Open Odoo Sales**. The pane loads (login screen the
+   first time). If it stays blank, note the client and send the browser console
+   output.
+2. Log in: the login dialog opens, Odoo asks to allow access, the dialog closes
+   and the pane shows the sender.
+3. Sender **not saved** in Odoo: the sales section says "Save Contact to create
+   new quotations." Save the contact; the pane refreshes and the **New
+   quotation** button appears.
+4. Click **New quotation**: a draft quotation is created for the sender contact;
+   a green message with the quotation name and a link appears; the chatter holds
+   the email and its attachments.
+5. **Log email here** on an open quotation: the email is logged in its chatter.
+6. A customer with a manual credit block: the creation is refused and the pane
+   shows the Odoo message.
+
+### Large attachment test (staging, 20 MB)
+
+The add-in accepts up to 25 MB of attachments in total. Odoo accepts requests up
+to 128 MiB (`DEFAULT_MAX_CONTENT_LENGTH` in `odoo/odoo/http.py`), but the
+**Odoo.sh upload limit is NOT verified**: this test checks it.
+
+1. Create a test file of 20 MB (Windows: `fsutil file createnew test-20mb.bin 20000000`).
+   Make it a bit smaller if Outlook turns it into a OneDrive link (then choose
+   "Attach as a copy"): a link is skipped by the add-in on purpose.
+2. Send an email with this file from another mailbox to the test mailbox. Open it
+   in Outlook on the web.
+3. Open the pane for a saved sender, click **New quotation**. Wait (the file is
+   read and sent as one request).
+4. Expected: the quotation is created and `test-20mb.bin` is in its chatter.
+   Download it and compare the size and hash (`certutil -hashfile test-20mb.bin SHA256`).
+5. If the pane shows an error or hangs, write down the exact message and the time
+   (HTTP 413 means a proxy limit; a timeout means a time limit). Do not raise any
+   limit before the result is known.
+6. Repeat with **two files of 15 MB**: expected, the quotation is created, the
+   email is logged **without any attachment**, and a warning gives the total size,
+   the 25 MB limit and the file names. (The limit is for the total, not per file.)
+7. Repeat steps 3-4 with **Log email here** on an open quotation.
 
 ## Troubleshooting
 
 - Button missing: a message must be open (not the list), the add-in must be
-  assigned to the user, and the client must support requirement set 1.8.
-- Blank pane: the hosting domain is unreachable or blocks iframes; open the
-  taskpane URL in a browser to check.
+  assigned to the user, and the client must support requirement set 1.14.
+  Not on mobile.
+- Blank pane: the URL `https://<host>/sale_mail_plugin/addin/taskpane.html` must
+  open in a normal browser tab (the login screen appears). If it is a 404, the
+  release was not deployed to that environment.
 - "Odoo URL not valid": the server must have the Odoo `mail_plugin` module
   installed and be reachable over HTTPS from the user's device.
+
+## Security note
+
+The add-in runs on the Odoo origin (it is served by Odoo). That means:
+
+- Its JavaScript runs in the same browser origin as Odoo: it shares `localStorage`
+  with the Odoo web client and can send requests to any Odoo URL with the user's
+  session cookie (the session cookie itself is HttpOnly: it cannot be read, but it is
+  sent). A flaw in the add-in code would therefore have the reach of the logged-in
+  Odoo user. The code is Odoo's open-source add-in plus the Auboros sales section, built
+  from a reviewed repository; releases go through the staging branch first.
+- What it stores in the browser: `baseURL` (the Odoo address), `odooConnectionToken`
+  (an API key of the user, scope `odoo.plugin.outlook`, revocable in Odoo),
+  translations and a cache of company data.
+- What it reads in Outlook: the open email (sender, subject, body, attachments).
+  Permission "Read item": no other mail, no sending.
+- Scripts and styles loaded from Microsoft: `office.js` (`appsforoffice.microsoft.com`)
+  and a Fabric stylesheet (`static2.sharepointonline.com`). `office.js` runs on
+  the Odoo origin too.
+- Before the user logs in, for a sender that is not found, the add-in sends the
+  sender's email address, its domain and an Outlook identity token to Odoo's
+  enrichment service (`iap-services.odoo.com`). This is part of the upstream add-in.
+- **No secrets in the bundle**: a search of the source and of the built script found no
+  keys, tokens, passwords or private keys, and the build contains no server name (the
+  add-in reads its own URL at runtime). The pattern search is not a full audit of the
+  third-party libraries in the bundle.

@@ -2,10 +2,14 @@
 
 Fork of the Odoo Outlook add-in (v1 client, Odoo 19.0 line) with an extra
 **Sales** section. From an open email a user can create a draft quotation for
-the sender's company (email and attachments logged in the chatter) or log the
-email on an open quotation/order. It needs the Odoo module `sale_mail_plugin`
-(routes `/mail_plugin/sale_order/create` and `/mail_plugin/sale_order/search`);
-the section only appears when Odoo answers with `sale_orders` for the contact.
+the sender (email and attachments logged in the chatter) or log the email on an
+open quotation/order. It needs the Odoo module `sale_mail_plugin` (routes
+`/mail_plugin/sale_order/create` and `/mail_plugin/sale_order/search`); the section
+only appears when Odoo answers with `sale_orders` for the contact.
+
+Supported clients: new Outlook, classic Outlook on Microsoft 365, Outlook on the
+web. **Mobile is not supported** (the manifest declares no mobile form factor and
+the build fails if it ever does). Mailbox requirement set **1.14**.
 
 ## Requirements
 
@@ -18,25 +22,48 @@ the section only appears when Odoo answers with `sale_orders` for the contact.
 | Goal | Command |
 |---|---|
 | Local development (https://localhost:3000, `manifest.xml`) | `npm run dev-server` |
-| **Deployable build** for a hosting URL | `npm run build:deploy -- https://addin.example.com` |
-| Only re-render the manifest | `npm run build:deploy -- https://addin.example.com --manifest-only` |
-| Validate the generated manifest (online service) | `npm run validate:deploy` |
+| **Deployable build + both manifests** | `npm run build:deploy -- --staging-origin https://<staging-host> --production-origin https://<production-host>` |
+| Only re-render the manifests | same, plus `--manifest-only` |
+| Copy the build into the Odoo module | `npm run copy:module -- <path to>/sale_mail_plugin` |
+| Validate a manifest (online service) | `npm run validate:deploy` / `npm run validate:deploy:staging` |
 
-`build:deploy` takes a bare HTTPS origin, runs the production webpack build
-with that domain and writes `dist/` including a ready `dist/manifest.xml`
-(placeholders replaced, XML checked, no `localhost` left). It uploads nothing.
-`dist/` is a static site: hosting steps are in `docs/hosting-aws.md`.
+`build:deploy` builds **once** and writes `dist/` plus `dist/manifest.staging.xml`
+and `dist/manifest.production.xml` (placeholders replaced, XML checked, no
+`localhost`, no mobile declaration). It uploads nothing. The bundle reads its own
+URL at runtime, so the same files work on both servers and under any path.
 
-Manifest values (add-in id, version, names, requirement set, permission) live
-in `deploy/addin.config.json`; the structure is `manifest.template.xml`.
-`manifest.xml` is only the development manifest for `localhost:3000`.
-The add-in has its own id (`c18154f7-...`), so it can coexist with the standard
-add-in. **Raise `VERSION` in `deploy/addin.config.json` for every manifest change.**
+- Manifest values (version, names, requirement set, permission, paths, the Id and
+  name of each environment) live in `deploy/addin.config.json`; the structure is
+  `manifest.template.xml`. `manifest.xml` is only the development manifest.
+- The two environments have **different add-in Ids** so staging and production can
+  be installed side by side and removed independently.
+- **Raise `VERSION` in `deploy/addin.config.json` whenever a manifest changes**
+  (not needed for a release that changes only the add-in files).
+
+### Where the files are served from
+
+Bayside serves the add-in from its Odoo.sh, inside the module `sale_mail_plugin`
+(`static/addin/`). Scripts have a content hash in their name; the entry pages
+(`taskpane.html`, `dialog.html`) are served by a no-cache route of the module, because
+Odoo caches static files for 7 days. Details, release steps and rollback:
+`docs/hosting-odoo-sh.md`.
+
+### Paths
+
+The base path is not hard-coded. What carries it:
+- `src/taskpane/api.js`: `addInBaseURL` is `https://` + `__DOMAIN__` when a build sets
+  `--env.DOMAIN`, otherwise the origin and folder of the current page (used for the
+  login redirect `.../taskpane.html` and the dialog `.../dialog.html`). For a deployment at the
+  root of a domain the result is the same as before.
+- `webpack.config.js`: `--env.STATIC_PATH=/some/path` adds `<base href>` to
+  `taskpane.html`, so scripts and `assets/...` load from there (the images in the
+  code are relative URLs). Without it, nothing changes.
+- `deploy/addin.config.json`: `paths.entry` and `paths.static`, used for the manifest URLs.
 
 ## Docs
 
-- `docs/hosting-aws.md`: S3 + CloudFront, publishing a build, Odoo.sh test plan
-- `docs/install-m365-admin.md`: central deployment, sideloading, update, removal
+- `docs/hosting-odoo-sh.md`: serving from Odoo.sh, caching, two environments, publish, verify, roll back
+- `docs/install-m365-admin.md`: central deployment, sideloading, update, removal, tests, security note
 
 ## Add a new section
 
@@ -59,21 +86,22 @@ add-in. **Raise `VERSION` in `deploy/addin.config.json` for every manifest chang
 ## Differences from upstream v1
 
 - New Sales section (`SectionSales/`), `SaleOrder` class, `Partner.saleOrders`.
+  The quotation is addressed to the sender contact (decided in the Odoo module).
 - Result-level errors (`{'error': msg}`) are shown to the user instead of being
   treated as success (`utils/apiResponse.ts`); JSON-RPC errors are kept.
 - Email helpers (`emailMessage.ts`, `emailContent.ts`, `attachments.ts`):
   full body and attachments through Office.js (item/cloud attachments are skipped
-  with a warning; total size limit in `saleConfig.ts`).
+  with a warning). Sales: 25 MB **total** (`saleConfig.ts`); above it no attachment is
+  sent and the user is warned. Leads/Tasks `Logger.tsx`: 25 MB per file, 40 MB total
+  (was 10 MB per file).
 - Node 16 pinned, `package-lock.json` regenerated.
-- Deployable manifest: template + config, own add-in id, permission **ReadItem**
-  (upstream: ReadWriteItem; no write API is used), Mailbox requirement set 1.8
-  (upstream 1.1/1.3), unused `FunctionFile` removed (its resource was never
-  defined). `build:deploy` replaces the old `replaceDomain.sh` flow.
-
-**Requirement set note**: `getAttachmentContentAsync` needs Mailbox 1.8, but the
-Leads/Tasks "log email" button uses `getAsFileAsync` (Mailbox 1.14). On
-clients with 1.8-1.13 that button can fail. Raise `MAILBOX_MIN_VERSION` to
-`1.14` if that matters more than reaching older clients.
+- Deployable build: manifest template + config, two environments, permission
+  **ReadItem** (upstream: ReadWriteItem; no write API is used), Mailbox requirement
+  set **1.14** (upstream 1.1/1.3; `getAsFileAsync` of the Leads/Tasks log button
+  needs 1.14), unused `FunctionFile` removed (its resource was never defined).
+  `build:deploy` replaces the old `replaceDomain.sh` flow.
+- Hashed script file names (`[contenthash]`), `taskpane.css` bundled with the script,
+  `dialog.html` without scripts (it only redirects), runtime base URL (see Paths).
 
 ## Upgrading to Odoo 20.0
 

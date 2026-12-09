@@ -16,7 +16,7 @@ import { parseRpcResponse } from '../../../utils/apiResponse';
 const SIZE_THRESHOLD_TOTAL = 40;
 
 //single attachment size threshold in megabytes
-const SIZE_THRESHOLD_SINGLE_ELEMENT = 10;
+const SIZE_THRESHOLD_SINGLE_ELEMENT = 25;
 
 type LoggerProps = {
     resId: number;

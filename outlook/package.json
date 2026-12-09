@@ -30,7 +30,9 @@
     "watch": "webpack --mode development --watch",
     "deploy": "gh-pages -d dist",
     "build:deploy": "node deploy/build.js",
-    "validate:deploy": "office-addin-manifest validate dist/manifest.xml"
+    "validate:deploy": "office-addin-manifest validate dist/manifest.production.xml",
+    "validate:deploy:staging": "office-addin-manifest validate dist/manifest.staging.xml",
+    "copy:module": "node deploy/copy-to-module.js"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^1.2.30",
