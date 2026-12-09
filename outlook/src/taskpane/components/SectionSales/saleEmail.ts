@@ -1,5 +1,6 @@
 import { CollectedAttachments } from '../../../utils/attachments';
 import { collectEmailForSales } from '../../../utils/emailContent';
+import { ItemReference } from '../../../utils/emailItem';
 import { buildMessageHtml } from '../../../utils/emailMessage';
 import { _t } from '../../../utils/Translator';
 import { ATTACHMENT_TOTAL_SIZE_LIMIT_MB } from './saleConfig';
@@ -8,6 +9,8 @@ import { SALE_TEXTS } from './saleTexts';
 const BYTES_PER_MB = 1024 * 1024;
 
 export type SalesEmail = {
+    // the email everything below was read from: check it is still the selected one before sending
+    reference: ItemReference;
     // HTML to log: full body with the quoted earlier replies
     message: string;
     subject: string;
@@ -60,6 +63,7 @@ export async function prepareSalesEmail(): Promise<SalesEmail> {
     const email = await collectEmailForSales(ATTACHMENT_TOTAL_SIZE_LIMIT_MB);
     const sender = email.sender.name ? `${email.sender.name} <${email.sender.email}>` : email.sender.email;
     return {
+        reference: email.reference,
         message: buildMessageHtml(email.bodyHtml, _t(SALE_TEXTS.fromLabel, { sender })),
         subject: email.subject,
         attachments: email.collected.attachments,

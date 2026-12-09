@@ -14,6 +14,8 @@ import { OdooTheme } from '../../../utils/Themes';
 import { _t } from '../../../utils/Translator';
 import AppContext from '../AppContext';
 import CollapseSection from '../CollapseSection/CollapseSection';
+import { isItemChangedError } from '../../../utils/emailItem';
+import { isStillSelected } from '../../../utils/emailContent';
 import { prepareSalesEmail } from './saleEmail';
 import { Notice } from './saleNotice';
 import { SALE_ORDERS_PAGE_SIZE, SALE_SEARCH_DEBOUNCE_MS } from './saleConfig';
@@ -135,10 +137,22 @@ class SectionSales extends React.Component<SectionSalesProps, SectionSalesState>
             try {
                 email = await prepareSalesEmail();
             } catch (error) {
+                if (this.isUnmounted) return;
                 this.setNotice({
                     type: 'error',
-                    text: _t(SALE_TEXTS.cannotReadEmail, { error: error && error.message }),
+                    text: isItemChangedError(error)
+                        ? _t(SALE_TEXTS.emailChanged)
+                        : _t(SALE_TEXTS.cannotReadEmail, { error: error && error.message }),
                 });
+                return;
+            }
+
+            // Before the POST, not after: the selection may have moved, or the pane
+            // closed, while the email was read. A quotation must never be created
+            // from the data of another email.
+            if (this.isUnmounted) return;
+            if (!isStillSelected(email.reference)) {
+                this.setNotice({ type: 'error', text: _t(SALE_TEXTS.emailChanged) });
                 return;
             }
 

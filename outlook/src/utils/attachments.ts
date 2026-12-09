@@ -5,6 +5,8 @@
  * `emailContent.ts` for the real implementation.
  */
 
+import { isItemChangedError } from './emailItem';
+
 export type AttachmentDetails = {
     id: string;
     name: string;
@@ -103,6 +105,8 @@ export async function collectAttachments(
                 result.attachments.push([file.name, content.content]);
             }
         } catch (error) {
+            // not a problem of this attachment: the whole collection is void
+            if (isItemChangedError(error)) throw error;
             result.issues.push({
                 name: file.name,
                 reason: 'read_failed',

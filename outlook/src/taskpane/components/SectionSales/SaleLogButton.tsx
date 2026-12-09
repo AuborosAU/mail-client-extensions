@@ -6,6 +6,8 @@ import AppContext from '../AppContext';
 import '../Log/Logger.css';
 import { OdooTheme } from '../../../utils/Themes';
 import { _t } from '../../../utils/Translator';
+import { isItemChangedError } from '../../../utils/emailItem';
+import { isStillSelected } from '../../../utils/emailContent';
 import { prepareSalesEmail } from './saleEmail';
 import { logEmailOnSaleOrder } from './saleRequests';
 import { SALE_TEXTS } from './saleTexts';
@@ -33,6 +35,11 @@ type SaleLogButtonState = {
  */
 class SaleLogButton extends React.Component<SaleLogButtonProps, SaleLogButtonState> {
     state = { logState: LogState.Idle };
+    private isUnmounted = false;
+
+    componentWillUnmount() {
+        this.isUnmounted = true;
+    }
 
     private logEmail = async (event: React.MouseEvent) => {
         event.stopPropagation();
@@ -42,11 +49,22 @@ class SaleLogButton extends React.Component<SaleLogButtonProps, SaleLogButtonSta
         try {
             email = await prepareSalesEmail();
         } catch (error) {
+            if (this.isUnmounted) return;
             this.setState({ logState: LogState.Idle });
             this.props.onNotice({
                 type: 'error',
-                text: _t(SALE_TEXTS.cannotReadEmail, { error: error && error.message }),
+                text: isItemChangedError(error)
+                    ? _t(SALE_TEXTS.emailChanged)
+                    : _t(SALE_TEXTS.cannotReadEmail, { error: error && error.message }),
             });
+            return;
+        }
+
+        // the selection may have moved, or the pane closed, since the email was read
+        if (this.isUnmounted) return;
+        if (!isStillSelected(email.reference)) {
+            this.setState({ logState: LogState.Idle });
+            this.props.onNotice({ type: 'error', text: _t(SALE_TEXTS.emailChanged) });
             return;
         }
 
@@ -56,6 +74,7 @@ class SaleLogButton extends React.Component<SaleLogButtonProps, SaleLogButtonSta
                 message: email.message,
                 attachments: email.attachments,
             }).promise;
+            if (this.isUnmounted) return;
             if (!outcome.ok) {
                 this.setState({ logState: LogState.Idle });
                 this.props.onNotice({ type: 'error', text: outcome.message || _t(SALE_TEXTS.genericError) });
@@ -68,6 +87,7 @@ class SaleLogButton extends React.Component<SaleLogButtonProps, SaleLogButtonSta
                 warnings: email.warnings,
             });
         } catch (error) {
+            if (this.isUnmounted) return;
             this.setState({ logState: LogState.Idle });
             this.context.showHttpErrorMessage(error);
         }

@@ -21,6 +21,7 @@ export const SALE_TEXTS = {
     open: 'Open it in Odoo',
     emailLogged: 'The email was logged on %(name)s.',
     cannotReadEmail: 'The email could not be read: %(error)s',
+    emailChanged: 'The selected email changed while it was being read. Nothing was sent: select the email again and retry.',
     genericError: 'Something went wrong. Please try again.',
     warnItem: 'The attached email or item "%(name)s" was not logged (only files are supported).',
     warnCloud: 'The cloud attachment "%(name)s" was not logged (only files are supported).',

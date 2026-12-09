@@ -1,7 +1,51 @@
 <html>
-    <body>You'll be redirected in a few seconds...</body>
+    <body><span id="message">You'll be redirected in a few seconds...</span></body>
 </html>
 
 <script>
-    window.location.href = window.location.search.substr(13);
+    /*
+     * Redirect the login dialog to the Odoo login page. The address comes from the
+     * query string, so it is NOT trusted: this page is served by the Odoo server,
+     * and "javascript:" or "data:" there would run script on the ERP domain.
+     * Only the HTTPS login page of the database the user typed is accepted.
+     * (The tests extract this script: npm run test:unit.)
+     */
+    var LOGIN_PATH = '/web/login';
+
+    function resolveLoginRedirect(search, storedBaseURL) {
+        var raw = new URLSearchParams(search).get('dialogredir');
+        if (!raw) return null;
+        var url;
+        try {
+            url = new URL(raw);
+        } catch (e) {
+            return null;
+        }
+        if (url.protocol !== 'https:' || url.username || url.password) return null;
+        if (url.pathname !== LOGIN_PATH) return null;
+        if (storedBaseURL) {
+            // the address the user typed in the pane, saved before this dialog opens
+            try {
+                if (new URL(storedBaseURL).origin !== url.origin) return null;
+            } catch (e) {
+                return null;
+            }
+        }
+        return url.href;
+    }
+
+    (function () {
+        var stored = null;
+        try {
+            stored = window.localStorage.getItem('baseURL');
+        } catch (e) {
+            stored = null;
+        }
+        var target = resolveLoginRedirect(window.location.search, stored);
+        if (target) {
+            window.location.href = target;
+        } else {
+            document.getElementById('message').textContent = 'The login address is not valid.';
+        }
+    })();
 </script>
