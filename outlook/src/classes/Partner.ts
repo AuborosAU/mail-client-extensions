@@ -3,6 +3,7 @@ import EnrichmentInfo from './EnrichmentInfo';
 import Lead from './Lead';
 import HelpdeskTicket from './HelpdeskTicket';
 import Task from './Task';
+import SaleOrder from './SaleOrder';
 
 /***
  * id value for partners which have not been yet added to a Odoo database
@@ -23,6 +24,7 @@ class Partner {
     leads?: Lead[];
     tasks?: Task[];
     tickets?: HelpdeskTicket[];
+    saleOrders?: SaleOrder[];
     isCompany: boolean;
     canWriteOnPartner: boolean;
 

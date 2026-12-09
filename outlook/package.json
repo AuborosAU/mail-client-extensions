@@ -6,6 +6,9 @@
     "url": "https://github.com/OfficeDev/Office-Addin-TaskPane-React.git"
   },
   "license": "MIT",
+  "engines": {
+    "node": "16.x"
+  },
   "config": {
     "app-to-debug": "outlook",
     "app-type-to-debug": "desktop",
@@ -24,8 +27,13 @@
     "start:web": "office-addin-debugging start manifest.xml web",
     "stop": "office-addin-debugging stop manifest.xml",
     "validate": "office-addin-manifest validate manifest.xml",
+    "test:unit": "node test/run.js",
     "watch": "webpack --mode development --watch",
-    "deploy": "gh-pages -d dist"
+    "deploy": "gh-pages -d dist",
+    "build:deploy": "node deploy/build.js",
+    "validate:deploy": "office-addin-manifest validate dist/manifest.production.xml",
+    "validate:deploy:staging": "office-addin-manifest validate dist/manifest.staging.xml",
+    "copy:module": "node deploy/copy-to-module.js"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^1.2.30",
@@ -75,6 +83,7 @@
     "postcss-loader": "3.0.0",
     "prettier": "1.19.1",
     "react-hot-loader": "^4.12.6",
+    "sax": "^1.2.4",
     "source-map-loader": "^0.2.4",
     "style-loader": "^0.23.1",
     "ts-loader": "^6.1.0",

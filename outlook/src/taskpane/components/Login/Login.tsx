@@ -167,7 +167,7 @@ class Login extends React.Component<{}, LoginState> {
                 redirectToAddin,
         );
         const loginURL = api.baseURL + api.loginPage + '?redirect=' + redirectToAuthPage;
-        const url = `${api.addInBaseURL}/dialog.html?dialogredir=${loginURL}`;
+        const url = `${api.addInBaseURL}/dialog.html?dialogredir=${encodeURIComponent(loginURL)}`;
 
         return new Promise((resolve, _) => {
             Office.context.ui.displayDialogAsync(url, options, (asyncResult) => {

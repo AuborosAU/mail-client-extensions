@@ -1,0 +1,22 @@
+.sales-new-button {
+    width: 100%;
+    margin-bottom: 8px;
+}
+
+.sales-notice {
+    margin-bottom: 8px;
+}
+
+.sales-notice-warnings {
+    margin: 4px 0 0 0;
+    padding-left: 16px;
+}
+
+.sales-search {
+    margin-bottom: 8px;
+}
+
+.sales-load-more {
+    text-align: center;
+    margin-bottom: 8px;
+}

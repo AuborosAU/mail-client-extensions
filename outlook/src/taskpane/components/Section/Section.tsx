@@ -6,6 +6,8 @@ import CollapseSection from '../CollapseSection/CollapseSection';
 import ListItem from '../ListItem/ListItem';
 import api from '../../api';
 import AppContext from '../AppContext';
+import EnrichmentInfo, { EnrichmentInfoType } from '../../../classes/EnrichmentInfo';
+import { parseRpcResponse } from '../../../utils/apiResponse';
 
 type SectionAbstractProps = {
     className?: string;
@@ -90,13 +92,20 @@ class Section extends React.Component<SectionAbstractProps, SectionAbstractState
                 return;
             }
 
-            const parsed = JSON.parse(response);
-            if (parsed['error']) {
-                this.context.showTopBarMessage();
+            const outcome = parseRpcResponse(response);
+            if (!outcome.ok) {
+                if (outcome.source === 'result' && outcome.message) {
+                    // `{'error': message}` returned by the route: show the message of Odoo
+                    this.context.showTopBarMessage(
+                        new EnrichmentInfo(EnrichmentInfoType.OdooCustomError, outcome.message),
+                    );
+                } else {
+                    this.context.showTopBarMessage();
+                }
                 return;
             }
             const cids = this.context.getUserCompaniesString();
-            const recordId = parsed.result[this.props.odooRecordIdName];
+            const recordId = outcome.result[this.props.odooRecordIdName];
             const url = `${api.baseURL}/web#action=${this.props.odooRedirectAction}&id=${recordId}&model=${this.props.model}&view_type=form${cids}`;
             window.open(url);
         });

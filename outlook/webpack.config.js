@@ -9,10 +9,21 @@ module.exports = async (env, options)  => {
   const dev = options.mode === "development";
   let domain = "localhost:3000";
   if (env && env.DOMAIN) {
+    // Optional: fixes the host (and path) of the add-in in the build. Without it
+    // the add-in reads its own URL at runtime.
     domain = env.DOMAIN;
   }
+  // Path (from the root of the domain) where the static files are served from.
+  // When set, taskpane.html gets a <base href> so that its scripts and assets
+  // load from there even if the page itself is served from another path.
+  const staticPath = env && env.STATIC_PATH ? env.STATIC_PATH.replace(/\/+$/, "") + "/" : "";
   const config = {
     devtool: "source-map",
+    output: {
+      // the file name changes with the content: a cached page can never run
+      // a script of another release
+      filename: "[name].[contenthash].js"
+    },
     entry: {
       vendor: [
         'react',
@@ -23,6 +34,8 @@ module.exports = async (env, options)  => {
     taskpane: [
         'react-hot-loader/patch',
         './src/taskpane/index.tsx',
+        // bundled (and hashed) with the script instead of copied as is
+        './src/taskpane/taskpane.css',
     ],
     },
     resolve: {
@@ -59,10 +72,6 @@ module.exports = async (env, options)  => {
         {
           patterns: [
             {
-              to: "taskpane.css",
-              from: "./src/taskpane/taskpane.css"
-            },
-            {
               from: './assets',
               to: 'assets',
               globOptions: {
@@ -82,17 +91,21 @@ module.exports = async (env, options)  => {
         }
       ),
       new webpack.DefinePlugin({
-        __DOMAIN__: JSON.stringify(domain)
+        // empty: the add-in reads its own URL at runtime (see api.js)
+        __DOMAIN__: JSON.stringify(env && env.DOMAIN ? domain : "")
       }),
       new ExtractTextPlugin('[name].[hash].css'),
       new HtmlWebpackPlugin({
         filename: "taskpane.html",
           template: './src/taskpane/taskpane.html',
+          staticPath: staticPath,
           chunks: ['taskpane', 'vendor', 'polyfills']
       }),
       new HtmlWebpackPlugin({
         filename: "dialog.html",
-        template: "./src/taskpane/components/Login/dialog.html"
+        template: "./src/taskpane/components/Login/dialog.html",
+        // the dialog only redirects: it needs none of the bundles
+        inject: false
       }),
       new webpack.ProvidePlugin({
         Promise: ["es6-promise", "Promise"]
