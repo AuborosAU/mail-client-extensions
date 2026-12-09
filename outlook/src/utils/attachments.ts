@@ -61,7 +61,9 @@ const BYTES_PER_MB = 1024 * 1024;
 const BASE64_CHUNK = 0x8000; // 32 KB: String.fromCharCode(...) fails on very long arrays
 // an svg could carry script and is not shown by Odoo as an image: it stays an attachment
 const EMBEDDABLE_IMAGE = /^image\/(?!svg)[a-z0-9.+-]+$/i;
-const CID_IMAGE = /(<img\b[^>]*?\bsrc\s*=\s*)(["'])cid:([^"']*)\2/gi;
+// elements whose content is text, not markup: "<img>" inside them is not an image
+const RAW_TEXT_ELEMENTS = ['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes'];
+const WHITESPACE = /\s/;
 
 export function arrayBufferToBase64(buffer: ArrayBuffer): string {
     const bytes = new Uint8Array(buffer);
@@ -84,6 +86,103 @@ export function normalizeContentId(contentId: string | null | undefined): string
         // not percent-encoded after all: keep it as it is
     }
     return id.toLowerCase();
+}
+
+/**
+ * Replace the value of the `src` attribute of the real <img> elements of the
+ * HTML, when `resolve` gives a new value for it. Only that value changes; the
+ * rest of the HTML is copied as it is (the quoted replies stay).
+ *
+ * A small tokenizer, not a regular expression: comments, CDATA, declarations and
+ * the content of <script>, <style>... are skipped, attributes are read with their
+ * quotes (so "data-src" is not "src" and a ">" inside a value does not end the
+ * tag), and for a repeated attribute the first one counts, as in a browser.
+ */
+export function replaceImageSources(html: string, resolve: (src: string) => string | null): string {
+    let output = '';
+    let copied = 0; // html[0:copied] is already in `output`
+    let i = 0;
+    const length = html.length;
+
+    const skipPast = (marker: string, from: number): number => {
+        const end = html.indexOf(marker, from);
+        return end === -1 ? length : end + marker.length;
+    };
+
+    while (i < length) {
+        const open = html.indexOf('<', i);
+        if (open === -1) break;
+        if (html.startsWith('<!--', open)) {
+            i = skipPast('-->', open + 4);
+            continue;
+        }
+        if (html.startsWith('<![CDATA[', open)) {
+            i = skipPast(']]>', open + 9);
+            continue;
+        }
+        if (html[open + 1] === '!' || html[open + 1] === '?' || html[open + 1] === '/') {
+            i = skipPast('>', open + 1);
+            continue;
+        }
+        const nameMatch = /^<([a-zA-Z][^\s/>]*)/.exec(html.slice(open, open + 64));
+        if (!nameMatch) {
+            i = open + 1;
+            continue;
+        }
+        const tagName = nameMatch[1].toLowerCase();
+
+        // attributes
+        let pos = open + nameMatch[0].length;
+        let src: { start: number; end: number; quoted: string } | null = null;
+        while (pos < length) {
+            while (pos < length && (WHITESPACE.test(html[pos]) || html[pos] === '/')) pos++;
+            if (pos >= length || html[pos] === '>') break;
+            const nameStart = pos;
+            while (pos < length && !WHITESPACE.test(html[pos]) && !'=/>'.includes(html[pos])) pos++;
+            if (pos === nameStart) {
+                pos++; // a stray "=" at the start of a name
+                continue;
+            }
+            const attributeName = html.slice(nameStart, pos).toLowerCase();
+            while (pos < length && WHITESPACE.test(html[pos])) pos++;
+            let valueStart = pos;
+            let valueEnd = pos;
+            let quote = '';
+            if (html[pos] === '=') {
+                pos++;
+                while (pos < length && WHITESPACE.test(html[pos])) pos++;
+                if (html[pos] === '"' || html[pos] === "'") {
+                    quote = html[pos];
+                    valueStart = pos + 1;
+                    const close = html.indexOf(quote, valueStart);
+                    valueEnd = close === -1 ? length : close;
+                    pos = close === -1 ? length : close + 1;
+                } else {
+                    valueStart = pos;
+                    while (pos < length && !WHITESPACE.test(html[pos]) && html[pos] !== '>') pos++;
+                    valueEnd = pos;
+                }
+                if (attributeName === 'src' && !src) src = { start: valueStart, end: valueEnd, quoted: quote };
+            }
+        }
+        const tagEnd = pos < length ? pos + 1 : length; // after the ">"
+
+        if (tagName === 'img' && src) {
+            const replacement = resolve(html.slice(src.start, src.end));
+            if (replacement !== null) {
+                // an unquoted value gets quotes: the data URL is not safe without them
+                const wrap = src.quoted ? '' : '"';
+                output += html.slice(copied, src.start) + wrap + replacement + wrap;
+                copied = src.end;
+            }
+        }
+        i = tagEnd;
+        if (RAW_TEXT_ELEMENTS.indexOf(tagName) !== -1) {
+            const closing = new RegExp('</' + tagName + '[\\s/>]', 'i').exec(html.slice(i));
+            i = closing ? i + closing.index : length;
+        }
+    }
+    return output + html.slice(copied);
 }
 
 function fileName(attachment: MimeAttachment): string {
@@ -135,11 +234,13 @@ export function prepareEmailContent(email: ParsedEmail, limits: SizeLimits): Pre
         }
     }
     const embedded = new Set<MimeAttachment>();
-    const bodyHtml = html.replace(CID_IMAGE, (whole, start, quote, cid) => {
-        const attachment = byContentId.get(normalizeContentId(cid));
-        if (!attachment) return whole;
+    const bodyHtml = replaceImageSources(html, (src) => {
+        const match = /^\s*cid:(.*)$/i.exec(src);
+        if (!match) return null;
+        const attachment = byContentId.get(normalizeContentId(match[1]));
+        if (!attachment) return null;
         embedded.add(attachment);
-        return `${start}${quote}data:${attachment.mimeType};base64,${arrayBufferToBase64(attachment.content)}${quote}`;
+        return `data:${attachment.mimeType};base64,${arrayBufferToBase64(attachment.content)}`;
     });
     for (const attachment of usable) {
         if (!embedded.has(attachment)) {

@@ -185,6 +185,52 @@ test('inline: a svg is never embedded', async () => {
     assert.deepStrictEqual(email.collected.attachments.map((a) => a[0]), ['s.svg']);
 });
 
+const PLAN = [{ type: 'image/png', name: 'plan.png', disposition: 'inline', cid: '<plan>', b64: PNG_B64 }];
+const dataUrl = `data:image/png;base64,${PNG_B64}`;
+
+test('inline: a real src="cid:plan" is embedded (control)', async () => {
+    const email = await collect(mime('<img src="cid:plan">', PLAN));
+    assert.ok(email.bodyHtml.includes(dataUrl));
+    assert.deepStrictEqual(email.collected.attachments, []);
+});
+test('inline: data-src="cid:plan" is not a src: the file stays attached, the HTML is unchanged', async () => {
+    const html = '<img data-src="cid:plan" src="https://example.test/placeholder.png">';
+    const email = await collect(mime(html, PLAN));
+    assert.ok(email.bodyHtml.includes(html), email.bodyHtml);
+    assert.deepStrictEqual(email.collected.attachments.map((a) => a[0]), ['plan.png']);
+});
+test('inline: an <img src="cid:plan"> inside a comment is not rendered: the file stays attached', async () => {
+    const html = '<p>x</p><!-- <img src="cid:plan"> --><p>y</p>';
+    const email = await collect(mime(html, PLAN));
+    assert.ok(email.bodyHtml.includes(html), email.bodyHtml);
+    assert.deepStrictEqual(email.collected.attachments.map((a) => a[0]), ['plan.png']);
+});
+test('inline: cid text in script, style, textarea, other attributes or text is not an image', async () => {
+    for (const html of [
+        '<script>var s = "<img src=\'cid:plan\'>";</script>',
+        '<style>/* <img src="cid:plan"> */</style>',
+        '<textarea><img src="cid:plan"></textarea>',
+        '<p>write <img src=cid:plan> as text: &lt;img src="cid:plan"&gt;</p>'.replace('<img src=cid:plan>', '&lt;img src=cid:plan&gt;'),
+        '<div title="<img src=\'cid:plan\'>"></div>',
+        '<img alt="src=\'cid:plan\'" src="https://example.test/a.png">',
+        '<img src="https://example.test/a.png" src="cid:plan">',
+        '<![CDATA[ <img src="cid:plan"> ]]>',
+        '<!-- a > b <img src="cid:plan"> -->',
+        '<!--[if mso]><img src="cid:plan"><![endif]-->',
+        '<img',
+    ]) {
+        const email = await collect(mime(html, PLAN));
+        assert.ok(email.bodyHtml.includes(html), 'changed: ' + html + ' -> ' + email.bodyHtml);
+        assert.deepStrictEqual(email.collected.attachments.map((a) => a[0]), ['plan.png'], html);
+    }
+});
+test('inline: real images are still found next to the fake ones, with other attributes and quote styles', async () => {
+    const html = '<!-- <img src="cid:plan"> --><IMG ALT="a>b" SRC = \'cid:plan\' width=5><img class=x src=cid:plan>';
+    const email = await collect(mime(html, PLAN));
+    assert.ok(email.bodyHtml.includes(`<!-- <img src="cid:plan"> --><IMG ALT="a>b" SRC = '${dataUrl}' width=5><img class=x src="${dataUrl}">`), email.bodyHtml);
+    assert.deepStrictEqual(email.collected.attachments, []);
+});
+
 // -------------------------------------------------------------- size limits
 const part = (name, megabytes) => ({ filename: name, mimeType: 'application/pdf', disposition: 'attachment', content: new ArrayBuffer(megabytes * MB) });
 const prepare = (parts) => load('utils/attachments').prepareEmailContent({ html: '<p>x</p>', attachments: parts }, LIMITS);
