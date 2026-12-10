@@ -245,6 +245,14 @@ test('inline: character references in the src are decoded before the cid is matc
         ['cid:a&amp;b', '<a&b>'],
         ['cid:a&amp;amp;b', '<a&amp;b>'],
         ['cid:plan&lowbar;1', '<plan_1>'],
+        ['cid:a&AMP;b', '<a&b>'], // case matters: AMP is a reference too
+        ['cid:a&VerticalLine;b', '<a|b>'],
+        ['cid:a&vert;b', '<a|b>'],
+        ['cid:a&midast;b', '<a*b>'],
+        ['cid:a&Colon;b', '<a\u2237b>'],
+        ['cid:a&LT;b&GT;c&QUOT;d', '<a<b>c"d>'],
+        ['cid:caf&eacute;', '<caf\u00e9>'],
+        ['cid:a&NewLine;b', '<ab>'], // removed by the URL parser, as a real newline
         ['  cid:plan  ', '<plan>'], // spaces at the ends
         ['ci\nd:pl\tan', '<plan>'], // tabs and line breaks are ignored by the URL parser
         ['CID:Plan%2D1', '<plan-1>'], // percent-encoding still works
@@ -276,6 +284,9 @@ test('inline: decodeHtmlAttribute edge cases', () => {
     assert.strictEqual(decodeHtmlAttribute('a&amp=b'), 'a&amp=b');
     assert.strictEqual(decodeHtmlAttribute('&lt;&gt;&quot;&apos;'), '<>"\'');
     assert.strictEqual(decodeHtmlAttribute('plain'), 'plain');
+    assert.strictEqual(decodeHtmlAttribute('a&nbsp;b'), 'a\u00a0b'); // not in a Content-ID: header text trims it
+    assert.strictEqual(decodeHtmlAttribute('&AMP;&VerticalLine;&amp;'), '&|&');
+    assert.strictEqual(decodeHtmlAttribute('&amp=x&ampx&amp;'), '&amp=x&ampx&');
     assert.strictEqual(decodeHtmlAttribute('&'), '&');
 });
 
