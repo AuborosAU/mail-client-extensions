@@ -1,4 +1,5 @@
-import { AttachmentContent, AttachmentDetails, collectAttachments, CollectedAttachments } from './attachments';
+import PostalMime from 'postal-mime';
+import { CollectedAttachments, prepareEmailContent, SizeLimits } from './attachments';
 import { createItemChangedError, isSameItem, ItemReference } from './emailItem';
 
 /**
@@ -25,10 +26,13 @@ export type CollectedEmail = {
     collected: CollectedAttachments;
 };
 
-export function getBodyHtml(item: Office.MessageRead): Promise<string> {
+/**
+ * The whole message as MIME (.eml), base64 encoded, read through the item.
+ */
+export function getEmlBase64(item: Office.MessageRead): Promise<string> {
     return new Promise((resolve, reject) => {
-        item.body.getAsync(Office.CoercionType.Html, (result) => {
-            if (result.status === Office.AsyncResultStatus.Failed) {
+        item.getAsFileAsync((result) => {
+            if (result.status === Office.AsyncResultStatus.Failed || !result.value) {
                 reject(new Error(result.error && result.error.message));
             } else {
                 resolve(result.value);
@@ -37,27 +41,11 @@ export function getBodyHtml(item: Office.MessageRead): Promise<string> {
     });
 }
 
-export function getAttachmentDetails(item: Office.MessageRead): AttachmentDetails[] {
-    const attachments = item.attachments || [];
-    return attachments.map((attachment) => ({
-        id: attachment.id,
-        name: attachment.name,
-        size: attachment.size,
-        attachmentType: attachment.attachmentType,
-        isInline: attachment.isInline,
-    }));
-}
-
-export function readAttachmentContent(item: Office.MessageRead, attachmentId: string): Promise<AttachmentContent> {
-    return new Promise((resolve, reject) => {
-        item.getAttachmentContentAsync(attachmentId, (result) => {
-            if (result.status === Office.AsyncResultStatus.Failed) {
-                reject(new Error(result.error && result.error.message));
-            } else {
-                resolve({ content: result.value.content, format: result.value.format });
-            }
-        });
-    });
+function base64ToBuffer(base64: string): ArrayBuffer {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes.buffer;
 }
 
 export function getSender(item: Office.MessageRead): EmailSender {
@@ -77,38 +65,29 @@ function assertStillSelected(reference: ItemReference): void {
 }
 
 /**
- * Everything the sales flow sends to Odoo for the selected email: full body
- * and the file attachments.
+ * Everything the sales flow sends to Odoo for the selected email: full body (the
+ * quoted replies are kept, the cid images are resolved) and the file attachments.
  *
- * The item is captured, and its subject, sender and attachment list read, before
- * the first `await`. Body and attachments are read through that item. If the
- * selection moves to another email at any point, nothing is returned.
+ * The item is captured, and its subject and sender read, before the first
+ * `await`. The whole message is read once, through that item. If the selection
+ * moves to another email at any point, nothing is returned.
  *
- * @param attachmentLimitMb maximum total size of the attachments (see saleConfig.ts)
- * @throws if the body of the email cannot be read, or an error for which
- *     `isItemChangedError` is true if the selected email changed
+ * @param limits per-file and total size limits of the attachments (see saleConfig.ts)
+ * @throws if the message cannot be read, or an error for which `isItemChangedError`
+ *     is true if the selected email changed
  */
-export async function collectEmailForSales(attachmentLimitMb: number): Promise<CollectedEmail> {
+export async function collectEmailForSales(limits: SizeLimits): Promise<CollectedEmail> {
     const item = Office.context.mailbox.item as Office.MessageRead;
     if (!item) throw new Error('No email is selected.');
     const reference: ItemReference = { item, itemId: item.itemId };
     const subject = item.subject;
     const sender = getSender(item);
-    const attachmentDetails = getAttachmentDetails(item);
 
-    const bodyHtml = await getBodyHtml(item);
+    const eml = await getEmlBase64(item);
+    assertStillSelected(reference);
+    const parsed = await new PostalMime().parse(base64ToBuffer(eml));
     assertStillSelected(reference);
 
-    const collected = await collectAttachments(
-        attachmentDetails,
-        async (attachmentId) => {
-            assertStillSelected(reference);
-            const content = await readAttachmentContent(item, attachmentId);
-            assertStillSelected(reference);
-            return content;
-        },
-        attachmentLimitMb,
-    );
-    assertStillSelected(reference);
+    const { bodyHtml, collected } = prepareEmailContent(parsed, limits);
     return { reference, bodyHtml, subject, sender, collected };
 }

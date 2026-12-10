@@ -23,11 +23,8 @@ export const SALE_TEXTS = {
     cannotReadEmail: 'The email could not be read: %(error)s',
     emailChanged: 'The selected email changed while it was being read. Nothing was sent: select the email again and retry.',
     genericError: 'Something went wrong. Please try again.',
-    warnItem: 'The attached email or item "%(name)s" was not logged (only files are supported).',
-    warnCloud: 'The cloud attachment "%(name)s" was not logged (only files are supported).',
-    warnUnsupportedType: 'The attachment "%(name)s" has an unsupported type and was not logged.',
-    warnUnsupportedFormat: 'The attachment "%(name)s" could not be converted and was not logged.',
-    warnReadFailed: 'The attachment "%(name)s" could not be read and was not logged%(detail)s.',
+    warnFileTooBig:
+        'The attachment "%(name)s" (%(size)s MB) is above the limit of %(limit)s MB per file and was not logged.',
     warnSizeExceeded:
         'No attachment was logged: their total size (%(size)s MB) is above the limit of %(limit)s MB. Attachments: %(names)s.',
     fromLabel: 'From : %(sender)s',
