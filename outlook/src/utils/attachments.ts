@@ -185,6 +185,50 @@ export function replaceImageSources(html: string, resolve: (src: string) => stri
     return output + html.slice(copied);
 }
 
+// Named character references the sender of an email can use in a cid: URL. A browser
+// knows ~2200; these are the ones that can appear in an id (or in "cid:") and the
+// five of XML. An unknown name is left as text, which is what a browser does too.
+const NAMED_REFERENCES: { [name: string]: string } = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0',
+    colon: ':', period: '.', comma: ',', semi: ';', sol: '/', bsol: '\\', lowbar: '_', UnderBar: '_',
+    hyphen: '\u2010', dash: '\u2010', minus: '\u2212', plus: '+', equals: '=', num: '#', percnt: '%',
+    commat: '@', excl: '!', quest: '?', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lbrace: '{', rbrace: '}',
+    dollar: '$', ast: '*', Tab: '\t', NewLine: '\n', verbar: '|', grave: '`', Hat: '^', tilde: '~',
+};
+// these four are also valid without the final ";" (legacy), except before "=" or a letter/digit in an attribute
+const LEGACY_REFERENCES = ['amp', 'lt', 'gt', 'quot'];
+
+function codePointToString(code: number): string {
+    // 0, the surrogates and what is beyond Unicode become U+FFFD, as in HTML
+    if (!code || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return '\ufffd';
+    if (code <= 0xffff) return String.fromCharCode(code);
+    // surrogate pair (String.fromCodePoint is not in every web view that runs an add-in)
+    const offset = code - 0x10000;
+    return String.fromCharCode(0xd800 + (offset >> 10), 0xdc00 + (offset & 0x3ff));
+}
+
+/**
+ * The value of an HTML attribute as the browser reads it: character references
+ * decoded ("&#99;id:p&#x6C;an", "cid&colon;plan", "&amp;"), and the characters a
+ * URL parser ignores removed (tabs and line breaks anywhere, spaces at the ends).
+ */
+export function decodeHtmlAttribute(value: string): string {
+    const decoded = value.replace(
+        /&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|([a-zA-Z][a-zA-Z0-9]*)(;?))/g,
+        (whole, decimal, hexadecimal, name, semicolon, offset) => {
+            if (decimal !== undefined) return codePointToString(parseInt(decimal, 10));
+            if (hexadecimal !== undefined) return codePointToString(parseInt(hexadecimal, 16));
+            if (semicolon && Object.prototype.hasOwnProperty.call(NAMED_REFERENCES, name)) return NAMED_REFERENCES[name];
+            if (!semicolon && LEGACY_REFERENCES.indexOf(name) !== -1) {
+                const next = value.charAt(offset + whole.length);
+                if (!/[=A-Za-z0-9]/.test(next)) return NAMED_REFERENCES[name];
+            }
+            return whole;
+        },
+    );
+    return decoded.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+}
+
 function fileName(attachment: MimeAttachment): string {
     return attachment.filename || 'attachment';
 }
@@ -235,7 +279,7 @@ export function prepareEmailContent(email: ParsedEmail, limits: SizeLimits): Pre
     }
     const embedded = new Set<MimeAttachment>();
     const bodyHtml = replaceImageSources(html, (src) => {
-        const match = /^\s*cid:(.*)$/i.exec(src);
+        const match = /^cid:(.*)$/i.exec(decodeHtmlAttribute(src));
         if (!match) return null;
         const attachment = byContentId.get(normalizeContentId(match[1]));
         if (!attachment) return null;

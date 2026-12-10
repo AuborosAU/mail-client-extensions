@@ -231,6 +231,54 @@ test('inline: real images are still found next to the fake ones, with other attr
     assert.deepStrictEqual(email.collected.attachments, []);
 });
 
+const withId = (id) => [{ type: 'image/png', name: 'plan.png', disposition: 'inline', cid: id, b64: PNG_B64 }];
+
+test('inline: character references in the src are decoded before the cid is matched', async () => {
+    for (const [src, id] of [
+        ['cid:plan&#45;1', '<plan-1>'], // numeric
+        ['cid:&#x70;lan', '<plan>'], // hexadecimal
+        ['cid:pl&#97n', '<plan>'], // no final ";"
+        ['&#99;&#105;&#100;:plan', '<plan>'], // the scheme itself
+        ['&#x63;id:plan', '<plan>'],
+        ['cid&colon;plan', '<plan>'], // named
+        ['cid:plan&hyphen;1', '<plan‐1>'],
+        ['cid:a&amp;b', '<a&b>'],
+        ['cid:a&amp;amp;b', '<a&amp;b>'],
+        ['cid:plan&lowbar;1', '<plan_1>'],
+        ['  cid:plan  ', '<plan>'], // spaces at the ends
+        ['ci\nd:pl\tan', '<plan>'], // tabs and line breaks are ignored by the URL parser
+        ['CID:Plan%2D1', '<plan-1>'], // percent-encoding still works
+    ]) {
+        const email = await collect(mime(`<img src="${src}">`, withId(id)));
+        assert.ok(email.bodyHtml.includes(dataUrl), `not embedded: ${src} -> ${email.bodyHtml}`);
+        assert.deepStrictEqual(email.collected.attachments, [], src);
+    }
+});
+test('inline: a reference that does not decode to cid:<id> leaves the file attached', async () => {
+    for (const [src, id] of [
+        ['cid:plan&bogus;', '<plan>'], // unknown name stays text
+        ['cid:plan&#0;', '<plan>'], // NUL becomes U+FFFD
+        ['cid:plan&ampx', '<plan>'], // legacy name followed by a letter is not a reference
+        ['&#104;ttp://x.test/plan', '<plan>'],
+        ['cid&#58;plan2', '<plan>'], // decodes to a different id
+    ]) {
+        const html = `<img src="${src}">`;
+        const email = await collect(mime(html, withId(id)));
+        assert.ok(email.bodyHtml.includes(html), `changed: ${src} -> ${email.bodyHtml}`);
+        assert.deepStrictEqual(email.collected.attachments.map((a) => a[0]), ['plan.png'], src);
+    }
+});
+test('inline: decodeHtmlAttribute edge cases', () => {
+    const { decodeHtmlAttribute } = load('utils/attachments');
+    assert.strictEqual(decodeHtmlAttribute('&#x1F600;'), '\u{1F600}');
+    assert.strictEqual(decodeHtmlAttribute('&#xD800;&#1114112;'), '��');
+    assert.strictEqual(decodeHtmlAttribute('a&amp'), 'a&');
+    assert.strictEqual(decodeHtmlAttribute('a&amp=b'), 'a&amp=b');
+    assert.strictEqual(decodeHtmlAttribute('&lt;&gt;&quot;&apos;'), '<>"\'');
+    assert.strictEqual(decodeHtmlAttribute('plain'), 'plain');
+    assert.strictEqual(decodeHtmlAttribute('&'), '&');
+});
+
 // -------------------------------------------------------------- size limits
 const part = (name, megabytes) => ({ filename: name, mimeType: 'application/pdf', disposition: 'attachment', content: new ArrayBuffer(megabytes * MB) });
 const prepare = (parts) => load('utils/attachments').prepareEmailContent({ html: '<p>x</p>', attachments: parts }, LIMITS);
